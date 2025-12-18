@@ -1,0 +1,163 @@
+package com.paypalcorp.mdm.ue;
+
+import java.util.Arrays;
+import java.util.List;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
+import java.util.Map;
+
+import org.apache.log4j.Logger;
+
+import com.paypalcorp.mdm.ue.PostLoadUE;
+import com.informatica.mdm.api.put.ActionType;
+import com.informatica.mdm.userexit.PostLoadUserExit;
+import com.informatica.mdm.userexit.UserExitContext;
+
+public class PostLoadUE implements PostLoadUserExit {
+
+	private static final Logger logger = Logger.getLogger(PostLoadUE.class);
+
+	public static String updatedBy="";
+	public static Boolean systemUser=false;
+	@Override
+	public void processUserExit(UserExitContext userExitContext, ActionType actionType,
+			Map<String, Object> baseObjectDataMap, Map<String, Object> xrefDataMap,
+			List<Map<String, Object>> xrefDataMapList) throws Exception {
+
+		// Business Hierarchy changes
+		logger.debug("ActionType::" + actionType);
+		logger.debug("GetJobRowID::" + userExitContext.getBatchJobRowid());
+		logger.debug("Get TableName::" + userExitContext.getTableName());
+		
+		logger.info("Enter Business Segment Validation logic");
+
+
+
+		if (userExitContext.getBatchJobRowid() == null
+				&& userExitContext.getTableName().equalsIgnoreCase("C_REL_BUS_SEGMENT")) {
+			logger.debug("Business Segment Hierarchy Mass Validation - C_REL_BUS_SEGMENT");
+			logger.info("Enter Business Segment Validation logic1");
+			
+			updatedBy = (String) baseObjectDataMap.get("UPDATED_BY");
+			logger.info("updatedBy:"+updatedBy);
+			String userList=getURLDetails("usersList");
+			logger.info("updatedBy:"+userList);
+			
+			Boolean sysUser=MdmUserCheck(userList);
+			logger.info("updatedBy:"+sysUser);
+			if(!sysUser) {
+			if (actionType == ActionType.INSERT || actionType == ActionType.UPDATE) {
+				logger.debug("Business Segment Hierarchy Mass Validation - ActionType - " + actionType);
+				logger.info("Enter Business Segment Validation logic2");
+				String fkParentNode = (String) baseObjectDataMap.get("FK_BUS_SEGMENT_CD1");
+				logger.info("Enter Business Segment Validation logic3");
+				String fkChildNode = (String) baseObjectDataMap.get("FK_BUS_SEGMENT_CD2");
+				logger.info("Enter Business Segment Validation logic4");
+				String relTypCd = (String) baseObjectDataMap.get("REL_TYPE_CODE");
+				logger.info("Enter Business Segment Validation logic5");
+				String interactionID = baseObjectDataMap.get("INTERACTION_ID").toString();
+				logger.info("Enter Business Segment Validation logic6");
+				logger.debug("PayPal Region Hierarchy Validation - fkParentNode - " + fkParentNode);
+				logger.debug("PayPal Region Hierarchy Validation - fkChildNode - " + fkChildNode);
+				logger.debug("PayPal Region Hierarchy Validation - relTypCd - " + relTypCd);
+				logger.debug("PayPal Region Hierarchy Validation - interactionID - " + interactionID);
+				
+
+				if (fkChildNode == null && fkParentNode == null) {
+					logger.debug("Throwing Validation Error : Invalid Hierarchy Movement");
+					throw new Exception("This action has failed. Parent Segment and Child Segment are mandatory fields.");
+				}
+				else if (fkParentNode == null) {
+					logger.debug("Throwing Validation Error : Invalid Hierarchy Movement");
+					throw new Exception("This action has failed. Parent Segment can not be empty.");
+				}
+				else if (fkChildNode == null) {
+					logger.debug("Throwing Validation Error : Invalid Hierarchy Movement");
+					throw new Exception("This action has failed. Child Segment can not be empty.");
+				}
+				else if (fkParentNode.equals(fkChildNode)) {
+					logger.debug("Throwing Validation Error : Invalid Hierarchy Movement");
+					throw new Exception("This action has failed. Please select differenct Parent and Child Segment.");
+				}
+			}
+		}
+		}
+
+	}
+
+
+	private Boolean MdmUserCheck(String userList) {
+		// TODO Auto-generated method stub
+		// Split the mdm_users value into a list
+        List<String> userList1 = Arrays.asList(userList.split(","));
+        // Check if the input user exists in the list
+        if (userList1.contains(updatedBy)) {
+            System.out.println(updatedBy + " exists in mdm_users");
+            systemUser=true;
+        } else {
+            System.out.println(updatedBy + " does not exist in mdm_users");
+            systemUser=false;
+        }
+		return systemUser;
+	}
+
+
+	private String getURLDetails(String params) {
+		// TODO Auto-generated method stub
+		
+		String usersList = "";
+		// Block for reading properties file
+		String filePath = "/app/infamdm/hub/custom/";
+		String fileName = "systemUsers.properties";
+		File folder = new File(filePath);
+
+		for (final File fileEntry : folder.listFiles()) {
+
+			if (fileEntry.isFile()) {
+
+				String tempFileName = fileEntry.getName();
+
+				if (tempFileName.equals(fileName)) {
+					FileReader reader = null;
+
+					try {
+						reader = new FileReader(filePath + tempFileName);
+
+						// Instantiate the BufferedReader Class
+						BufferedReader bufferReader = new BufferedReader(reader);
+						String line = "";
+						int i = 0;
+						
+						while ((line = bufferReader.readLine()) != null) {
+
+							if (i == 0) {
+								usersList = line
+										.substring(line.indexOf("=") + 1).trim();
+							}
+							
+							i++;
+
+						}
+
+					} catch (IOException e) {
+						// TODO Auto-generated catch block
+						e.printStackTrace();
+					}
+
+				}
+			}
+
+		}
+	
+		if (params.contains("usersList")) {
+			return usersList;
+		}
+	
+		return params;
+	
+	}
+
+}
